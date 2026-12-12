@@ -1,0 +1,14 @@
+node_modules/
+dist/
+shared/dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.mongodb-data/
+.mongodb-binaries/
+.tmp/
+uploads/
+.DS_Store
