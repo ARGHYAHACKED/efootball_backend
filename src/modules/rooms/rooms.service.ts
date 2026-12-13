@@ -2,6 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import type { Model } from 'mongoose';
@@ -69,6 +70,7 @@ export class RoomsService {
       owner: user.sub,
       capacity,
       participantCount: 1,
+      expiresAt: new Date(Date.now() + (s.roomOpenHours ?? 5) * 3_600_000),
       inviteCode: dto.visibility === RoomVisibility.PRIVATE ? randomBytes(6).toString('base64url') : undefined,
     });
     await this.participants.create({ room: room._id, user: user.sub, isOwner: true, team: 0 });
@@ -171,6 +173,8 @@ export class RoomsService {
     await this.notifications.notify({
       user: room.owner, type: NotificationType.ROOM_JOIN, actor: user.sub,
       title: `${user.username} joined "${room.title}"`, link: `/app/rooms/${room._id}`,
+      body: `${user.username} joined your room "${room.title}". Open the room to share the eFootball room ID and start the match.`,
+      email: true,
     });
     await this.broadcast(id);
     return this.getForUser(id, user);
@@ -268,6 +272,33 @@ export class RoomsService {
     });
     await this.broadcast(id);
     return { matchId: String(match._id) };
+  }
+
+  /** Close rooms nobody joined once their open window ends. */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async expireIdleRooms() {
+    if (process.env.NODE_ENV === 'test') return;
+    await this.expireNow();
+  }
+
+  async expireNow(now = new Date()) {
+    const due = await this.rooms
+      .find({ status: RoomStatus.OPEN, participantCount: { $lte: 1 }, expiresAt: { $lte: now } })
+      .select('_id owner title')
+      .limit(500)
+      .lean();
+    for (const r of due) {
+      const res = await this.rooms.updateOne(
+        { _id: r._id, status: RoomStatus.OPEN, participantCount: { $lte: 1 } },
+        { $set: { status: RoomStatus.CANCELLED, closedAt: now } },
+      );
+      if (!res.modifiedCount) continue;
+      await this.notifications
+        .notify({ user: r.owner, type: NotificationType.SYSTEM, title: `Room "${r.title}" closed`, body: 'Nobody joined before the open time ended. Create a new room any time.', link: '/app/rooms' })
+        .catch(() => undefined);
+      await this.broadcast(String(r._id));
+    }
+    return due.length;
   }
 
   async close(id: string, user: JwtUser) {

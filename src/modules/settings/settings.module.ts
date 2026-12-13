@@ -18,6 +18,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsInt() @Min(8) @Max(64) eloKFactor?: number;
   @IsOptional() @IsInt() @Min(1) @Max(168) resultConfirmationHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(10) maxOpenRoomsPerUser?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(48) roomOpenHours?: number;
   @IsOptional() @IsEmail() supportEmail?: string;
 }
 

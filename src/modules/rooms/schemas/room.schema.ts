@@ -32,6 +32,8 @@ export class Room {
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Match' }) match?: Types.ObjectId;
   @Prop() closedAt?: Date;
+  /** When the room closes by itself if nobody has joined. */
+  @Prop({ index: true }) expiresAt?: Date;
 
   createdAt: Date;
   updatedAt: Date;
