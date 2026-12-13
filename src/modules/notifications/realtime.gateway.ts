@@ -12,7 +12,7 @@ import { User, type UserDocument } from '../users/schemas/user.schema.js';
 import { Room, RoomParticipant, type RoomDocument, type RoomParticipantDocument } from '../rooms/schemas/room.schema.js';
 import type { JwtUser } from '../../common/decorators/auth.decorators.js';
 
-const corsOrigin = (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',');
+const corsOrigin = (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',').map((o) => o.trim().replace(/\/$/, ''));
 
 /**
  * Single authenticated Socket.IO namespace. Each socket joins `user:<id>` for

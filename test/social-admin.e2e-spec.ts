@@ -124,4 +124,18 @@ describe('Social, moderation and staff controls (e2e)', () => {
     const res = await t.as(superAdmin).get('/matches/admin/all?limit=5').expect(200);
     expect(Array.isArray(res.body.items)).toBe(true);
   });
+
+  it('staff accounts are not players: cannot play and are hidden from player lists', async () => {
+    await t.as(superAdmin).post('/rooms', { title: 'Staff room', matchType: 'ranked', platform: 'ps5', visibility: 'public' }).expect(403);
+    await t.as(admin).post('/rooms', { title: 'Staff room', matchType: 'ranked', platform: 'ps5', visibility: 'public' }).expect(403);
+    await t.as(admin).post(`/friends/follow/${a.id}`).expect(403);
+    const room = await t.as(a).post('/rooms', { title: 'Player room', matchType: 'friendly', platform: 'ps5', visibility: 'public' }).expect(201);
+    await t.as(admin).post(`/rooms/${room.body._id}/join`, {}).expect(403);
+    const dir = await t.api().get('/api/v1/profiles?limit=100').expect(200);
+    const names = dir.body.items.map((p: any) => p.username);
+    expect(names).not.toContain(admin.username);
+    expect(names).not.toContain(superAdmin.username);
+    await t.api().get(`/api/v1/profiles/${superAdmin.username}`).expect(404);
+  });
 });
+

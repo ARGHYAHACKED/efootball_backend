@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { AppModule } from './app.module.js';
 
 export function configureApp(app: NestExpressApplication) {
-  const frontend = (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',');
+  const frontend = (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',').map((o) => o.trim().replace(/\/$/, ''));
   app.set('trust proxy', 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cookieParser());

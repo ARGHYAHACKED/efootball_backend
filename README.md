@@ -2,8 +2,7 @@
 
 NestJS 12 + MongoDB (Mongoose 9) + Socket.IO API for the KickOff Arena eFootball community and tournament platform.
 
-> This repository is exported from the KickOff Arena monorepo (`scripts/export-backend.mjs`).
-> Shared enums and types live in [`shared/`](shared/) and are installed as `@kickoff/shared`.
+> Shared enums and types live in [`shared/`](shared/) and are installed as `@kickoff/shared`. The same folder exists in all three repos (backend, frontend, superadmin): when you change it, copy the change to the other two.
 
 ## Features
 

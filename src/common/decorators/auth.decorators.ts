@@ -5,6 +5,7 @@ export const IS_PUBLIC_KEY = 'isPublic';
 export const ROLES_KEY = 'roles';
 export const PERMISSIONS_KEY = 'permissions';
 export const OPTIONAL_AUTH_KEY = 'optionalAuth';
+export const PLAYER_ACCOUNT_KEY = 'playerAccount';
 
 /** Route needs no authentication. */
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
@@ -20,6 +21,12 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 
 /** Admin-level granular permissions (super admins bypass). */
 export const RequirePermissions = (...perms: AdminPermission[]) => SetMetadata(PERMISSIONS_KEY, perms);
+
+/**
+ * Only player accounts (players and organizers) may call this route. Staff accounts
+ * (admin, super admin) run the platform and never take part in matches or tournaments.
+ */
+export const PlayerAccount = () => SetMetadata(PLAYER_ACCOUNT_KEY, true);
 
 export interface JwtUser {
   sub: string;

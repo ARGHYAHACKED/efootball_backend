@@ -45,7 +45,7 @@ export class NotificationsService {
     if (input.email) {
       const u = await this.users.findById(input.user).select('email').lean();
       if (u?.email) {
-        const link = input.link ? `\n\nOpen: ${process.env.FRONTEND_URL ?? 'http://localhost:3000'}${input.link}` : '';
+        const link = input.link ? `\n\nOpen: ${(process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',')[0].trim().replace(/\/$/, '')}${input.link}` : '';
         void this.mail.send(u.email, input.title, `${input.body ?? ''}${link}`);
       }
     }

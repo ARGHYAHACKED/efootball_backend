@@ -4,7 +4,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { Types } from 'mongoose';
 import type { Model, PipelineStage } from 'mongoose';
-import { AccountStatus, INDIAN_STATES, MatchCategory, MatchStatus, type Paginated } from '@kickoff/shared';
+import { AccountStatus, INDIAN_STATES, MatchCategory, MatchStatus, Role, type Paginated } from '@kickoff/shared';
 import { PlayerProfile, type PlayerProfileDocument } from '../profiles/schemas/player-profile.schema.js';
 import { Match, type MatchDocument } from '../matches/schemas/match.schema.js';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
@@ -58,7 +58,8 @@ export class LeaderboardService {
   }
 
   private async excludedUsers() {
-    return this.users.find({ status: AccountStatus.BANNED }).distinct('_id');
+    // Banned players and staff accounts (staff are not players) never appear on boards.
+    return this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }] }).distinct('_id');
   }
 
   async get(q: LeaderboardQuery, viewer?: JwtUser): Promise<Paginated<any> & { scope: Scope; period?: { from: Date; to: Date } }> {
@@ -92,7 +93,7 @@ export class LeaderboardService {
     const items = await Promise.all(res.items.map(async (p: any, i: number) => ({
       ...p,
       rank: q.search || q.state
-        ? (await this.profiles.countDocuments({ 'competitive.played': { $gt: 0 }, elo: { $gt: p.elo }, ...(q.state ? { state: q.state } : {}) })) + 1
+        ? (await this.profiles.countDocuments({ 'competitive.played': { $gt: 0 }, elo: { $gt: p.elo }, user: match.user as any, ...(q.state ? { state: q.state } : {}) })) + 1
         : (q.page - 1) * q.limit + i + 1,
     })));
     return { ...res, items, scope: q.state ? 'state' as Scope : 'overall' as Scope };

@@ -4,7 +4,7 @@ import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AdminPermission, Role } from '@kickoff/shared';
 import { RoomsService } from './rooms.service.js';
 import { CreateRoomDto, InviteDto, JoinRoomDto, RoomListQuery, UpdateRoomDto } from './dto/room.dto.js';
-import { CurrentUser, OptionalAuth, Public, RequirePermissions, Roles, type JwtUser } from '../../common/decorators/auth.decorators.js';
+import { CurrentUser, OptionalAuth, Public, RequirePermissions, Roles, type JwtUser, PlayerAccount } from '../../common/decorators/auth.decorators.js';
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { ROOM_VISIBILITIES } from '../../common/utils/enums.js';
 
@@ -41,6 +41,7 @@ export class RoomsController {
   }
 
   @ApiBearerAuth()
+  @PlayerAccount()
   @Post()
   create(@CurrentUser() u: JwtUser, @Body() dto: CreateRoomDto) {
     return this.rooms.create(u, dto);
@@ -59,6 +60,7 @@ export class RoomsController {
   }
 
   @ApiBearerAuth()
+  @PlayerAccount()
   @Post(':id/join')
   join(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string, @Body() dto: JoinRoomDto) {
     return this.rooms.join(id, u, dto.code);
@@ -77,6 +79,7 @@ export class RoomsController {
   }
 
   @ApiBearerAuth()
+  @PlayerAccount()
   @Post(':id/invite')
   invite(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string, @Body() dto: InviteDto) {
     return this.rooms.invite(id, u, dto.userIds);

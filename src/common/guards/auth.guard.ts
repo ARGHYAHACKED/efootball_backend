@@ -8,6 +8,7 @@ import {
   IS_PUBLIC_KEY,
   OPTIONAL_AUTH_KEY,
   PERMISSIONS_KEY,
+  PLAYER_ACCOUNT_KEY,
   ROLES_KEY,
   type JwtUser,
 } from '../decorators/auth.decorators.js';
@@ -66,6 +67,10 @@ export class AuthGuard implements CanActivate {
     req.user = jwtUser;
 
     if (isPublic) return true;
+
+    if (this.reflector.getAllAndOverride<boolean>(PLAYER_ACCOUNT_KEY, targets) && ROLE_RANK[jwtUser.role] >= ROLE_RANK[Role.ADMIN]) {
+      throw new ForbiddenException('Staff accounts cannot play matches or join tournaments. Use a separate player account.');
+    }
 
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, targets);
     if (roles?.length) {

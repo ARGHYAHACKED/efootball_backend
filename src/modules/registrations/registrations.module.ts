@@ -21,7 +21,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { DomainEvents } from '../../common/events/domain-events.js';
-import { CurrentUser, Roles, type JwtUser } from '../../common/decorators/auth.decorators.js';
+import { CurrentUser, Roles, type JwtUser, PlayerAccount } from '../../common/decorators/auth.decorators.js';
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { paginate, PaginationQuery } from '../../common/utils/pagination.js';
 import { REGISTRATION_STATUSES } from '../../common/utils/enums.js';
@@ -270,6 +270,7 @@ export class RegistrationsService {
 export class RegistrationsController {
   constructor(private readonly service: RegistrationsService) {}
 
+  @PlayerAccount()
   @Post('tournaments/:id/register')
   register(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string, @Body() dto: RegisterDto) {
     return this.service.register(id, u, dto);

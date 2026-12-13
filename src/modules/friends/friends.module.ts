@@ -11,7 +11,7 @@ import { Follow, Friendship, type FollowDocument, type FriendshipDocument } from
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
 import { PlayerProfile, type PlayerProfileDocument } from '../profiles/schemas/player-profile.schema.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { CurrentUser, type JwtUser } from '../../common/decorators/auth.decorators.js';
+import { CurrentUser, type JwtUser, PlayerAccount } from '../../common/decorators/auth.decorators.js';
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { PaginationQuery } from '../../common/utils/pagination.js';
 
@@ -163,11 +163,11 @@ export class FriendsController {
 
   @Get() list(@CurrentUser() u: JwtUser) { return this.friends.listFriends(u.sub); }
   @Get('requests') requests(@CurrentUser() u: JwtUser) { return this.friends.listRequests(u.sub); }
-  @Post('requests/:userId') send(@CurrentUser() u: JwtUser, @Param('userId', ParseObjectIdPipe) id: string) { return this.friends.sendRequest(u, id); }
-  @Post(':id/accept') accept(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string) { return this.friends.accept(u, id); }
+  @PlayerAccount() @Post('requests/:userId') send(@CurrentUser() u: JwtUser, @Param('userId', ParseObjectIdPipe) id: string) { return this.friends.sendRequest(u, id); }
+  @PlayerAccount() @Post(':id/accept') accept(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string) { return this.friends.accept(u, id); }
   @Delete(':id') remove(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string) { return this.friends.remove(u, id); }
 
-  @Post('follow/:userId') follow(@CurrentUser() u: JwtUser, @Param('userId', ParseObjectIdPipe) id: string) { return this.friends.follow(u, id); }
+  @PlayerAccount() @Post('follow/:userId') follow(@CurrentUser() u: JwtUser, @Param('userId', ParseObjectIdPipe) id: string) { return this.friends.follow(u, id); }
   @Delete('follow/:userId') unfollow(@CurrentUser() u: JwtUser, @Param('userId', ParseObjectIdPipe) id: string) { return this.friends.unfollow(u, id); }
   @Get('followers') followers(@CurrentUser() u: JwtUser, @Query() q: PaginationQuery) { return this.friends.listFollows(u.sub, 'followers', q.page, q.limit); }
   @Get('following') following(@CurrentUser() u: JwtUser, @Query() q: PaginationQuery) { return this.friends.listFollows(u.sub, 'following', q.page, q.limit); }

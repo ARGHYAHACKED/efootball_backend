@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import type { Model } from 'mongoose';
-import { AccountStatus, FriendshipStatus, MatchStatus } from '@kickoff/shared';
+import { AccountStatus, FriendshipStatus, MatchStatus, Role } from '@kickoff/shared';
 import { PlayerProfile, type PlayerProfileDocument } from './schemas/player-profile.schema.js';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
 import { Follow, Friendship, type FollowDocument, type FriendshipDocument } from '../friends/schemas/friendship.schema.js';
@@ -77,7 +77,8 @@ export class ProfilesService {
 
   async getPublic(username: string, viewerId?: string) {
     const user = await this.users.findOne({ usernameLower: username.toLowerCase() }).select('status role createdAt').lean();
-    if (!user || user.status === AccountStatus.BANNED) throw new NotFoundException('Player not found');
+    // Staff accounts are not players and have no public player profile.
+    if (!user || user.status === AccountStatus.BANNED || (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN)) throw new NotFoundException('Player not found');
     const p = await this.profiles.findOne({ user: user._id }).lean();
     if (!p) throw new NotFoundException('Player not found');
     const result: any = await this.decorate(p, viewerId === String(user._id));
@@ -129,8 +130,8 @@ export class ProfilesService {
       { username: { $regex: escapeRegex(q.search), $options: 'i' } },
       { fullName: { $regex: escapeRegex(q.search), $options: 'i' } },
     ];
-    const banned = await this.users.find({ status: AccountStatus.BANNED }).distinct('_id');
-    if (banned.length) filter.user = { $nin: banned };
+    const hidden = await this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }] }).distinct('_id');
+    if (hidden.length) filter.user = { $nin: hidden };
     const sort: Record<string, 1 | -1> =
       q.sort === 'newest' ? { createdAt: -1 } : q.sort === 'wins' ? { 'competitive.wins': -1 } : { elo: -1, 'competitive.wins': -1 };
     return paginate(this.profiles, filter, q, {
@@ -149,7 +150,7 @@ export class ProfilesService {
     ]);
     const exclude = new Set<string>([userId, ...following.map(String)]);
     friends.forEach((f) => { exclude.add(String(f.requester)); exclude.add(String(f.recipient)); });
-    const banned = await this.users.find({ status: { $ne: AccountStatus.ACTIVE } }).distinct('_id');
+    const banned = await this.users.find({ $or: [{ status: { $ne: AccountStatus.ACTIVE } }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }] }).distinct('_id');
     banned.forEach((b) => exclude.add(String(b)));
     return this.profiles.aggregate([
       { $match: { user: { $nin: [...exclude].map((id) => new Types.ObjectId(id)) } } },

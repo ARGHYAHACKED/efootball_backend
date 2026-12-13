@@ -39,8 +39,9 @@ export default function configuration(): { app: AppConfig } {
       nodeEnv,
       isProduction,
       port: Number(env.PORT ?? 4000),
-      frontendUrl: env.FRONTEND_URL ?? 'http://localhost:3000',
-      backendUrl: env.BACKEND_URL ?? 'http://localhost:4000',
+      // FRONTEND_URL may list several origins (main site, super admin console); links in emails use the first.
+      frontendUrl: (env.FRONTEND_URL ?? 'http://localhost:3000').split(',')[0].trim().replace(/\/$/, ''),
+      backendUrl: (env.BACKEND_URL ?? 'http://localhost:4000').trim().replace(/\/$/, ''),
       mongodbUri: env.MONGODB_URI || undefined,
       jwt: {
         secret: env.JWT_SECRET ?? DEV_ONLY_SECRET,

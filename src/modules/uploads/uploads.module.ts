@@ -1,6 +1,9 @@
 import {
-  BadRequestException, Controller, Global, Injectable, Logger, Module, Post, Query, UploadedFile, UseInterceptors,
+  BadRequestException, Controller, Get, Global, Injectable, Logger, Module, NotFoundException, Param, Post, Query, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
+import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { SchemaTypes, Types, type Model } from 'mongoose';
+import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
@@ -11,7 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AppConfig } from '../../config/configuration.js';
-import { CurrentUser, type JwtUser } from '../../common/decorators/auth.decorators.js';
+import { CurrentUser, Public, type JwtUser } from '../../common/decorators/auth.decorators.js';
+import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const FOLDERS = ['avatars', 'covers', 'evidence', 'posts', 'banners'] as const;
@@ -31,13 +35,32 @@ export interface StoredFile {
   key: string;
 }
 
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+
+/**
+ * Images kept in MongoDB when Cloudinary is not configured in production. Render's disk is
+ * wiped on every deploy, so this keeps uploads working (Cloudinary is still recommended).
+ */
+@Schema({ collection: 'stored_images', timestamps: { createdAt: true, updatedAt: false } })
+export class StoredImage {
+  @Prop({ type: Buffer, required: true }) data: Buffer;
+  @Prop({ required: true }) contentType: string;
+  @Prop({ required: true }) size: number;
+  @Prop({ required: true }) folder: string;
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', index: true }) owner: Types.ObjectId;
+}
+export const StoredImageSchema = SchemaFactory.createForClass(StoredImage);
+
 @Injectable()
 export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
   private readonly cfg: AppConfig;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, @InjectModel(StoredImage.name) private readonly images: Model<StoredImage>) {
     this.cfg = config.getOrThrow<AppConfig>('app');
+    if (this.cfg.isProduction && !this.cfg.cloudinary.enabled) {
+      this.logger.warn('Cloudinary not configured: storing uploaded images in MongoDB');
+    }
     if (this.cfg.cloudinary.enabled) {
       cloudinary.config({
         cloud_name: this.cfg.cloudinary.cloudName,
@@ -68,7 +91,10 @@ export class UploadsService {
       return { url: res.secure_url, key: res.public_id };
     }
 
-    if (this.cfg.isProduction) throw new BadRequestException('File storage is not configured');
+    if (this.cfg.isProduction) {
+      const doc = await this.images.create({ data: file.buffer, contentType: MIME[ext], size: file.size, folder, owner: new Types.ObjectId(ownerId) });
+      return { url: `${this.cfg.backendUrl}/api/v1/uploads/files/${doc._id}`, key: `db/${doc._id}` };
+    }
     const dir = join(process.cwd(), 'uploads', folder);
     await mkdir(dir, { recursive: true });
     const name = `${ownerId}-${randomUUID()}.${ext}`;
@@ -85,7 +111,17 @@ class UploadQuery {
 @ApiBearerAuth()
 @Controller({ path: 'uploads', version: '1' })
 export class UploadsController {
-  constructor(private readonly uploads: UploadsService) {}
+  constructor(private readonly uploads: UploadsService, @InjectModel(StoredImage.name) private readonly images: Model<StoredImage>) {}
+
+  /** Serves an image stored in MongoDB. Ids are random, and the content never changes. */
+  @Public()
+  @Get('files/:id')
+  async file(@Param('id', ParseObjectIdPipe) id: string, @Res() res: Response) {
+    const img = await this.images.findById(id).select('data contentType').lean();
+    if (!img) throw new NotFoundException('Image not found');
+    res.set({ 'Content-Type': img.contentType, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    res.send(Buffer.from((img.data as any).buffer ?? img.data));
+  }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('image')
@@ -98,5 +134,10 @@ export class UploadsController {
 }
 
 @Global()
-@Module({ controllers: [UploadsController], providers: [UploadsService], exports: [UploadsService] })
+@Module({
+  imports: [MongooseModule.forFeature([{ name: StoredImage.name, schema: StoredImageSchema }])],
+  controllers: [UploadsController],
+  providers: [UploadsService],
+  exports: [UploadsService],
+})
 export class UploadsModule {}
