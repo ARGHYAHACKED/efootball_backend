@@ -22,7 +22,8 @@
     "test:e2e": "npm run build:shared && vitest run --config ./vitest.config.e2e.ts",
     "seed": "npm run build && node dist/seed.js",
     "test:all": "vitest run && vitest run --config ./vitest.config.e2e.ts",
-    "create-super-admin": "node dist/create-super-admin.js"
+    "create-super-admin": "node dist/create-super-admin.js",
+    "init-hosts": "node dist/init-hosts.js"
   },
   "dependencies": {
     "@kickoff/shared": "file:./shared",

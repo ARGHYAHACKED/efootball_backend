@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Module, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Throttle } from '@nestjs/throttler';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AdminPermission, Role } from '@kickoff/shared';
 import { RoomsService } from './rooms.service.js';
 import { CreateRoomDto, InviteDto, JoinRoomDto, RoomListQuery, UpdateRoomDto } from './dto/room.dto.js';
@@ -8,6 +9,9 @@ import { CurrentUser, OptionalAuth, Public, RequirePermissions, Roles, type JwtU
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { ROOM_VISIBILITIES } from '../../common/utils/enums.js';
 
+class MessageDto {
+  @IsString() @MinLength(1) @MaxLength(1000) body: string;
+}
 class CodeQuery {
   @IsOptional() @IsString() @MaxLength(40) code?: string;
 }
@@ -95,6 +99,19 @@ export class RoomsController {
   @Post(':id/close')
   close(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string) {
     return this.rooms.close(id, u);
+  }
+
+  @ApiBearerAuth()
+  @Get(':id/messages')
+  messages(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string) {
+    return this.rooms.listMessages(id, u);
+  }
+
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post(':id/messages')
+  postMessage(@CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string, @Body() dto: MessageDto) {
+    return this.rooms.postMessage(id, u, dto.body);
   }
 }
 

@@ -34,7 +34,7 @@ export class UsersController {
   async search(@Query() q: PaginationQuery) {
     if (!q.search || q.search.length < 2) return [];
     const users = await this.users
-      .find({ usernameLower: { $regex: `^${escapeRegex(q.search.toLowerCase())}` }, status: AccountStatus.ACTIVE })
+      .find({ usernameLower: { $regex: `^${escapeRegex(q.search.toLowerCase())}` }, status: AccountStatus.ACTIVE, isHost: { $ne: true } })
       .select('username role')
       .limit(Math.min(q.limit, 10))
       .lean();

@@ -28,8 +28,8 @@ export class FriendsService {
   ) {}
 
   private async activeUser(id: string) {
-    const u = await this.users.findById(id).select('username status').lean();
-    if (!u || u.status !== AccountStatus.ACTIVE) throw new NotFoundException('Player not found');
+    const u = await this.users.findById(id).select('username status isHost').lean();
+    if (!u || u.isHost || u.status !== AccountStatus.ACTIVE) throw new NotFoundException('Player not found');
     return u;
   }
 

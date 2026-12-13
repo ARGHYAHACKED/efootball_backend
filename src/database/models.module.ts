@@ -21,6 +21,10 @@ import { Report, ReportSchema } from '../modules/reports/schemas/report.schema.j
 import { OrganizerApplication, OrganizerApplicationSchema } from '../modules/organizer/schemas/organizer-application.schema.js';
 import { PlatformSettings, PlatformSettingsSchema } from '../modules/settings/schemas/platform-settings.schema.js';
 import { AuditLog, AuditLogSchema } from '../modules/audit/schemas/audit-log.schema.js';
+import { RoomMessage, RoomMessageSchema } from '../modules/rooms/schemas/room-message.schema.js';
+import {
+  HostAccount, HostAccountSchema, HostActivity, HostActivitySchema, HostJoinEvent, HostJoinEventSchema, HostShiftState, HostShiftStateSchema,
+} from '../modules/hosts/schemas/host.schemas.js';
 
 const models = MongooseModule.forFeature([
   { name: User.name, schema: UserSchema },
@@ -48,6 +52,11 @@ const models = MongooseModule.forFeature([
   { name: OrganizerApplication.name, schema: OrganizerApplicationSchema },
   { name: PlatformSettings.name, schema: PlatformSettingsSchema },
   { name: AuditLog.name, schema: AuditLogSchema },
+  { name: RoomMessage.name, schema: RoomMessageSchema },
+  { name: HostAccount.name, schema: HostAccountSchema },
+  { name: HostShiftState.name, schema: HostShiftStateSchema },
+  { name: HostJoinEvent.name, schema: HostJoinEventSchema },
+  { name: HostActivity.name, schema: HostActivitySchema },
 ]);
 
 /**

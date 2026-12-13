@@ -55,8 +55,8 @@ export class AnalyticsService {
       totalPlayers, activePlayers, totalMatches, activeRooms, totalTournaments, pendingApprovals, payment, pendingDisputes, openReports,
       pendingOrganizerApps, suspended,
     ] = await Promise.all([
-      this.users.countDocuments({ role: Role.PLAYER }),
-      this.users.countDocuments({ role: Role.PLAYER, lastLoginAt: { $gte: since30 }, status: AccountStatus.ACTIVE }),
+      this.users.countDocuments({ role: Role.PLAYER, isHost: { $ne: true } }),
+      this.users.countDocuments({ role: Role.PLAYER, isHost: { $ne: true }, lastLoginAt: { $gte: since30 }, status: AccountStatus.ACTIVE }),
       this.matches.countDocuments({ status: MatchStatus.CONFIRMED }),
       this.rooms.countDocuments({ status: { $in: [RoomStatus.OPEN, RoomStatus.FULL, RoomStatus.IN_PROGRESS] } }),
       this.tournaments.countDocuments({ status: { $nin: [TournamentStatus.DRAFT] } }),
@@ -80,7 +80,7 @@ export class AnalyticsService {
   async timeseries(days: number) {
     const since = new Date(Date.now() - days * 86_400_000);
     const [signups, matches, revenue] = await Promise.all([
-      this.users.aggregate([{ $match: { createdAt: { $gte: since } } }, { $group: { _id: day('createdAt'), n: { $sum: 1 } } }]),
+      this.users.aggregate([{ $match: { createdAt: { $gte: since }, isHost: { $ne: true } } }, { $group: { _id: day('createdAt'), n: { $sum: 1 } } }]),
       this.matches.aggregate([{ $match: { status: MatchStatus.CONFIRMED, confirmedAt: { $gte: since } } }, { $group: { _id: day('confirmedAt'), n: { $sum: 1 } } }]),
       this.transactions.aggregate([
         { $match: { paidAt: { $gte: since }, status: { $in: [TransactionStatus.PAID, TransactionStatus.PARTIALLY_REFUNDED, TransactionStatus.REFUNDED] } } },

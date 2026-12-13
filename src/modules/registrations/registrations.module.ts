@@ -82,7 +82,7 @@ export class RegistrationsService {
     let partner: { _id: Types.ObjectId; username: string } | null = null;
     if (t.format === TournamentFormat.DUO_KNOCKOUT) {
       if (!dto.partnerUsername) throw new BadRequestException('2v2 tournaments require a partner username');
-      const pu = await this.users.findOne({ usernameLower: dto.partnerUsername.toLowerCase(), status: AccountStatus.ACTIVE }).select('username').lean();
+      const pu = await this.users.findOne({ usernameLower: dto.partnerUsername.toLowerCase(), status: AccountStatus.ACTIVE, isHost: { $ne: true } }).select('username').lean();
       if (!pu) throw new NotFoundException('Partner not found');
       if (String(pu._id) === user.sub) throw new BadRequestException('You cannot partner with yourself');
       await this.eligibility(t, String(pu._id));

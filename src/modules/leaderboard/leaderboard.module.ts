@@ -58,8 +58,8 @@ export class LeaderboardService {
   }
 
   private async excludedUsers() {
-    // Banned players and staff accounts (staff are not players) never appear on boards.
-    return this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }] }).distinct('_id');
+    // Banned players, staff and platform host accounts (none of them are players) never appear on boards.
+    return this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }, { isHost: true }] }).distinct('_id');
   }
 
   async get(q: LeaderboardQuery, viewer?: JwtUser): Promise<Paginated<any> & { scope: Scope; period?: { from: Date; to: Date } }> {

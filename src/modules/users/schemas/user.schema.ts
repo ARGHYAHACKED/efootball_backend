@@ -56,6 +56,14 @@ export class User {
   @Prop()
   lastLoginAt?: Date;
 
+  /**
+   * Platform-run host account (HOST-001 … HOST-048), managed from Super Admin → Bot Users.
+   * It has no password and no player profile: it cannot sign in, and it is left out of
+   * player counts, search, leaderboards, ELO and tournaments.
+   */
+  @Prop({ default: false, index: true })
+  isHost: boolean;
+
   @Prop({ default: 0, select: false })
   failedLoginCount: number;
 

@@ -5,6 +5,14 @@ export interface DomainEventMap {
   'match.confirmed': { matchId: string };
   /** A payment was captured and verified for a registration. */
   'payment.captured': { transactionId: string };
+  /** A registered player joined a room (owner excluded). */
+  'room.joined': { roomId: string; userId: string; username: string; rejoin: boolean };
+  /** The room owner started the match. */
+  'room.match_started': { roomId: string; matchId: string };
+  /** A room stopped being active without a played match (closed by someone or expired). */
+  'room.closed': { roomId: string; reason: 'closed' | 'expired'; byUserId?: string };
+  /** A player submitted a score that now awaits the other side. */
+  'result.submitted': { matchId: string; resultId: string; userId: string; scoreA: number; scoreB: number };
 }
 
 type Handler<K extends keyof DomainEventMap> = (payload: DomainEventMap[K]) => Promise<void> | void;

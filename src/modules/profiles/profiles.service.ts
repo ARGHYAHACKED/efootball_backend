@@ -9,6 +9,7 @@ import { Follow, Friendship, type FollowDocument, type FriendshipDocument } from
 import { Match, type MatchDocument } from '../matches/schemas/match.schema.js';
 import { escapeRegex, paginate } from '../../common/utils/pagination.js';
 import type { PlayersQuery, UpdateProfileDto } from './dto/profile.dto.js';
+import { isReservedHostUsername } from '../hosts/host-utils.js';
 
 /** Fields that count toward profile completion, with the label shown in the UI checklist. */
 const COMPLETION_FIELDS: [keyof PlayerProfile, string][] = [
@@ -58,7 +59,7 @@ export class ProfilesService {
 
     if (dto.username && dto.username !== profile.username) {
       const lower = dto.username.toLowerCase();
-      const taken = await this.users.exists({ usernameLower: lower, _id: { $ne: userId } });
+      const taken = isReservedHostUsername(dto.username) || (await this.users.exists({ usernameLower: lower, _id: { $ne: userId } }));
       if (taken) throw new ConflictException('Username is taken');
       try {
         await this.users.updateOne({ _id: userId }, { $set: { username: dto.username, usernameLower: lower } });
@@ -76,9 +77,9 @@ export class ProfilesService {
   }
 
   async getPublic(username: string, viewerId?: string) {
-    const user = await this.users.findOne({ usernameLower: username.toLowerCase() }).select('status role createdAt').lean();
-    // Staff accounts are not players and have no public player profile.
-    if (!user || user.status === AccountStatus.BANNED || (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN)) throw new NotFoundException('Player not found');
+    const user = await this.users.findOne({ usernameLower: username.toLowerCase() }).select('status role createdAt isHost').lean();
+    // Staff and platform host accounts are not players and have no public player profile.
+    if (!user || user.isHost || user.status === AccountStatus.BANNED || (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN)) throw new NotFoundException('Player not found');
     const p = await this.profiles.findOne({ user: user._id }).lean();
     if (!p) throw new NotFoundException('Player not found');
     const result: any = await this.decorate(p, viewerId === String(user._id));
@@ -130,7 +131,7 @@ export class ProfilesService {
       { username: { $regex: escapeRegex(q.search), $options: 'i' } },
       { fullName: { $regex: escapeRegex(q.search), $options: 'i' } },
     ];
-    const hidden = await this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }] }).distinct('_id');
+    const hidden = await this.users.find({ $or: [{ status: AccountStatus.BANNED }, { role: { $in: [Role.ADMIN, Role.SUPER_ADMIN] } }, { isHost: true }] }).distinct('_id');
     if (hidden.length) filter.user = { $nin: hidden };
     const sort: Record<string, 1 | -1> =
       q.sort === 'newest' ? { createdAt: -1 } : q.sort === 'wins' ? { 'competitive.wins': -1 } : { elo: -1, 'competitive.wins': -1 };

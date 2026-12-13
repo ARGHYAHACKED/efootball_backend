@@ -19,6 +19,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import type { AppConfig } from '../../config/configuration.js';
 import type { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto.js';
+import { isReservedHostUsername } from '../hosts/host-utils.js';
 
 export interface RequestMeta {
   ip?: string;
@@ -64,6 +65,7 @@ export class AuthService {
     if (!s.registrationsEnabled) throw new ForbiddenException('New registrations are temporarily disabled');
     const email = dto.email.toLowerCase();
     const usernameLower = dto.username.toLowerCase();
+    if (isReservedHostUsername(dto.username)) throw new ConflictException('Username is taken');
     const existing = await this.users.findOne({ $or: [{ email }, { usernameLower }] }).select('email').lean();
     if (existing) {
       throw new ConflictException(existing.email === email ? 'Email is already registered' : 'Username is taken');
@@ -88,7 +90,8 @@ export class AuthService {
       .findOne(id.includes('@') ? { email: id } : { usernameLower: id })
       .select('+passwordHash +failedLoginCount +lockedUntil');
     const invalid = new UnauthorizedException('Invalid email/username or password');
-    if (!user) throw invalid;
+    // Platform host accounts are operated from the Super Admin console and never sign in.
+    if (!user || user.isHost) throw invalid;
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       throw new ForbiddenException('Too many failed attempts. Try again later or reset your password.');
@@ -129,6 +132,7 @@ export class AuthService {
     }
     const email = payload.email.toLowerCase();
     let user = await this.users.findOne({ $or: [{ googleId: payload.sub }, { email }] });
+    if (user?.isHost) throw new UnauthorizedException('This account cannot sign in');
     if (user) {
       if (!user.googleId) user.googleId = payload.sub;
       user.emailVerified = true;
@@ -229,7 +233,7 @@ export class AuthService {
   /** Always responds OK so the endpoint cannot be used to discover registered emails. */
   async forgotPassword(email: string, meta: RequestMeta) {
     const user = await this.users.findOne({ email: email.toLowerCase() });
-    if (user && user.status !== AccountStatus.BANNED) {
+    if (user && !user.isHost && user.status !== AccountStatus.BANNED) {
       const token = randomBytes(32).toString('base64url');
       user.passwordResetTokenHash = sha256(token);
       user.passwordResetExpires = new Date(Date.now() + 60 * 60_000);
@@ -300,7 +304,7 @@ export class AuthService {
     const clean = base.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 14) || 'player';
     let candidate = clean.length >= 3 ? clean : `${clean}_fc`;
     for (let i = 0; i < 20; i++) {
-      if (!(await this.users.exists({ usernameLower: candidate.toLowerCase() }))) return candidate;
+      if (!isReservedHostUsername(candidate) && !(await this.users.exists({ usernameLower: candidate.toLowerCase() }))) return candidate;
       candidate = `${clean.slice(0, 14)}_${Math.floor(Math.random() * 9000 + 1000)}`;
     }
     return `player_${randomUUID().slice(0, 8)}`;

@@ -66,6 +66,7 @@ export class SuperAdminService {
     if (dto.existingUsername) {
       user = await this.users.findOne({ usernameLower: dto.existingUsername.toLowerCase() });
       if (!user) throw new NotFoundException('User not found');
+      if (user.isHost) throw new BadRequestException('Platform host accounts can never become staff');
       if (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN) throw new ConflictException('User is already an admin');
       if (user.status !== AccountStatus.ACTIVE) throw new BadRequestException('Account is not active');
       user.role = Role.ADMIN;

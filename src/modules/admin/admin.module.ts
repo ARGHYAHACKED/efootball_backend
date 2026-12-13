@@ -48,7 +48,8 @@ export class AdminService {
   ) {}
 
   async listUsers(q: UserQuery) {
-    const filter: Record<string, unknown> = {};
+    // Platform host accounts are managed in Super Admin → Bot Users, not here.
+    const filter: Record<string, unknown> = { isHost: { $ne: true } };
     if (q.role) filter.role = q.role;
     if (q.status) filter.status = q.status;
     if (q.search) {

@@ -35,6 +35,9 @@ export class Room {
   /** When the room closes by itself if nobody has joined. */
   @Prop({ index: true }) expiresAt?: Date;
 
+  /** Set when the room is run by a platform host account (shown to players as an official room). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'HostAccount', index: true }) hostAccount?: Types.ObjectId;
+
   createdAt: Date;
   updatedAt: Date;
 }

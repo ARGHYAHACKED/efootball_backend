@@ -8,6 +8,11 @@ import type { AppConfig } from '../../config/configuration.js';
  * Without SMTP config (development), the message is written to the server log
  * so verification/reset links can still be followed locally. Never in production.
  */
+export interface MailResult {
+  status: 'sent' | 'failed' | 'skipped';
+  error?: string;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -31,19 +36,23 @@ export class MailService {
     return Boolean(this.transporter);
   }
 
-  async send(to: string, subject: string, text: string, html?: string): Promise<void> {
+  /** Never throws. Returns what happened so callers can record delivery status. */
+  async send(to: string, subject: string, text: string, html?: string): Promise<MailResult> {
     if (!this.transporter) {
       if (this.cfg.isProduction) {
         this.logger.error(`Email not configured; dropped "${subject}" to ${to}`);
       } else {
         this.logger.warn(`[DEV EMAIL - SMTP not configured]\nTo: ${to}\nSubject: ${subject}\n${text}`);
       }
-      return;
+      return { status: 'skipped', error: 'SMTP is not configured (EMAIL_* variables are not set)' };
     }
     try {
       await this.transporter.sendMail({ from: this.cfg.email.from, to, subject, text, html: html ?? wrap(subject, text) });
+      return { status: 'sent' };
     } catch (err) {
-      this.logger.error(`Failed to send "${subject}" to ${to}: ${(err as Error).message}`);
+      const message = (err as Error).message ?? String(err);
+      this.logger.error(`Failed to send "${subject}" to ${to}: ${message}`);
+      return { status: 'failed', error: message.slice(0, 500) };
     }
   }
 }

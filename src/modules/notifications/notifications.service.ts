@@ -19,6 +19,8 @@ export interface NotifyInput {
   data?: Record<string, unknown>;
   /** Also send an email (for important events). */
   email?: boolean;
+  /** Site the email link opens (defaults to the main site, the first FRONTEND_URL). */
+  emailLinkBase?: string;
 }
 
 @Injectable()
@@ -39,14 +41,21 @@ export class NotificationsService {
       link: input.link,
       actor: input.actor,
       data: input.data,
+      emailStatus: input.email ? 'pending' : undefined,
     });
     const plain = doc.toObject();
     this.realtime.emitToUser(String(input.user), SocketEvent.NOTIFICATION, plain);
     if (input.email) {
-      const u = await this.users.findById(input.user).select('email').lean();
-      if (u?.email) {
-        const link = input.link ? `\n\nOpen: ${(process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',')[0].trim().replace(/\/$/, '')}${input.link}` : '';
-        void this.mail.send(u.email, input.title, `${input.body ?? ''}${link}`);
+      const u = await this.users.findById(input.user).select('email isHost').lean();
+      if (u?.email && !u.isHost) {
+        const base = input.emailLinkBase ?? (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',')[0].trim();
+        const link = input.link ? `\n\nOpen: ${base.replace(/\/$/, '')}${input.link}` : '';
+        // Sent in the background; the delivery result is stored on the notification for admins to inspect.
+        void this.mail.send(u.email, input.title, `${input.body ?? ''}${link}`).then((r) =>
+          this.model.updateOne({ _id: doc._id }, { $set: { emailStatus: r.status, emailError: r.error, emailedAt: new Date() } }).catch(() => undefined),
+        );
+      } else {
+        await this.model.updateOne({ _id: doc._id }, { $set: { emailStatus: 'skipped', emailError: 'No email address for this account' } });
       }
     }
     return plain;

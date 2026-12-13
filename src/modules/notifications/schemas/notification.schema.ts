@@ -16,9 +16,14 @@ export class Notification {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User' }) actor?: Types.ObjectId;
   @Prop({ type: Object }) data?: Record<string, unknown>;
   @Prop({ default: false }) read: boolean;
+  /** Email copy: pending → sent | failed | skipped (SMTP not configured / no address). Unset when no email was asked for. */
+  @Prop({ type: String, enum: ['pending', 'sent', 'failed', 'skipped'] }) emailStatus?: string;
+  @Prop({ maxlength: 500 }) emailError?: string;
+  @Prop() emailedAt?: Date;
   createdAt: Date;
 }
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
 NotificationSchema.index({ user: 1, createdAt: -1 });
 NotificationSchema.index({ user: 1, read: 1 });
+NotificationSchema.index({ 'data.hostAccountId': 1, createdAt: -1 }, { sparse: true });
 NotificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 180 });

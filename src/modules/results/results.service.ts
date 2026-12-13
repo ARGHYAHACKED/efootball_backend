@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { UploadsService } from '../uploads/uploads.module.js';
 import { paginate } from '../../common/utils/pagination.js';
+import { DomainEvents } from '../../common/events/domain-events.js';
 import type { JwtUser } from '../../common/decorators/auth.decorators.js';
 import type { ResolveDisputeDto, SubmitResultDto } from './dto/result.dto.js';
 
@@ -36,6 +37,7 @@ export class ResultsService {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly uploads: UploadsService,
+    private readonly events: DomainEvents,
   ) {}
 
   private async loadMatch(id: string | Types.ObjectId) {
@@ -95,6 +97,7 @@ export class ResultsService {
       body: 'Confirm it if it is correct, or dispute it with a reason.',
       link: `/app/matches/${match._id}`,
     });
+    await this.events.emit('result.submitted', { matchId: String(match._id), resultId: String(result._id), userId: user.sub, scoreA: dto.scoreA, scoreB: dto.scoreB });
     return result.toObject();
   }
 

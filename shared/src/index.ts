@@ -212,7 +212,21 @@ export const SocketEvent = {
   ROOM_LIST_CHANGED: 'rooms:changed',
   ROOM_SUBSCRIBE: 'room:subscribe', // client -> server
   ROOM_UNSUBSCRIBE: 'room:unsubscribe', // client -> server
+  /** A chat message was posted in a room (sent to the room channel). */
+  ROOM_MESSAGE: 'room:message',
+  /** Super admins: a registered player joined a platform host room. */
+  HOST_JOINED: 'host:joined',
+  /** Super admins: a host account, its room or the shift changed. */
+  HOST_UPDATED: 'host:updated',
 } as const;
+
+/** Platform-run host accounts (HOST-001 … HOST-048), split into three 8-hour shift groups. */
+export const HOST_ACCOUNT_COUNT = 48;
+export const HOST_GROUPS = ['A', 'B', 'C'] as const;
+export type HostGroup = (typeof HOST_GROUPS)[number];
+export const HOST_SHIFT_HOURS = 8;
+/** Usernames starting with this are kept for platform host accounts. */
+export const HOST_USERNAME_PREFIX = 'OfficialHost_';
 
 // ---------- API shapes ----------
 export interface Paginated<T> {
