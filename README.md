@@ -59,12 +59,17 @@ Render sets `PORT` itself. Never commit a real `.env`; it is git-ignored.
 
 ## First super admin (production)
 
-The demo seed refuses to run in production. To make yourself the owner of a fresh deployment:
+The demo seed refuses to run in production, and sign-up can never create staff accounts. Create the owner account with the script:
 
-1. Register normally on the website.
-2. Run `npm run create-super-admin -- <your-username>` against the production database, either:
-   - from the service's **Shell** in Render (paid plans), or
-   - on your own computer in this repo: `npm install && npm run build`, then run the command with `MONGODB_URI` set to your Atlas connection string (for example in a local `.env`).
-3. Sign out and back in.
+1. In this repo's `.env` on your own computer, set:
+   ```
+   MONGODB_URI=<your production Atlas connection string>
+   SUPER_ADMIN_EMAIL=you@example.com
+   SUPER_ADMIN_USERNAME=kickoff_owner
+   SUPER_ADMIN_PASSWORD=<12+ characters, letters and numbers>
+   ```
+2. Run `npm install && npm run build && npm run create-super-admin`.
+3. Delete `SUPER_ADMIN_PASSWORD` (and the production `MONGODB_URI`, if you only added it for this) from `.env`.
+4. Sign in at the Super Admin console.
 
-The command works only while no super admin exists, and the promotion is written to the audit log. Add further admins from the Super Admin dashboard.
+The script only creates an account while no super admin exists, and refuses to take over an existing email or username. To change the password later, set the same email and username with a new password and run `npm run create-super-admin -- --reset-password` (this signs out all sessions). Every run is written to the audit log. Add further admins from the Super Admin dashboard.

@@ -20,6 +20,14 @@ describe('Blog and site traffic (e2e)', () => {
     await t?.app.close();
   });
 
+  it('sign-up can never create staff accounts', async () => {
+    const base = { email: 'sneaky@example.com', username: 'sneaky_user', password: 'Sneaky-pass-2026' };
+    await t.api().post('/api/v1/auth/register').send({ ...base, role: 'super_admin' }).expect(400);
+    await t.api().post('/api/v1/auth/register').send({ ...base, permissions: ['users.manage'] }).expect(400);
+    const ok = await t.api().post('/api/v1/auth/register').send(base).expect(201);
+    expect(ok.body.user.role).toBe('player');
+  });
+
   it('classifies traffic sources', () => {
     expect(classify('https://chatgpt.com/', 'chatgpt.com')).toMatchObject({ channel: 'AI assistants', source: 'ChatGPT' });
     expect(classify('https://www.google.co.in/')).toMatchObject({ channel: 'Search engines', source: 'Google' });
