@@ -1,4 +1,4 @@
-import { classify } from '../src/modules/traffic/traffic.module.js';
+import { browserOf, classify, maskIp, osOf } from '../src/modules/traffic/traffic.module.js';
 import { createTestApp, type TestUser } from './helpers.js';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1';
@@ -39,9 +39,25 @@ describe('Blog and site traffic (e2e)', () => {
     expect(classify('https://site.app/x', undefined, undefined, 'site.app')).toMatchObject({ channel: 'Direct' });
   });
 
+  it('masks IPs and detects OS and browser', () => {
+    expect(maskIp('49.36.12.201')).toBe('49.36.12.xxx');
+    expect(maskIp('49.36.12.201, 10.0.0.1')).toBe('49.36.12.xxx');
+    expect(maskIp('::ffff:103.21.4.9')).toBe('103.21.4.xxx');
+    expect(maskIp('2401:4900:1C2A:9f3e:1:2:3:4')).toBe('2401:4900:1c2a:xxxx');
+    expect(maskIp('999.1.1.1')).toBeUndefined();
+    expect(maskIp('not-an-ip')).toBeUndefined();
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+    const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0';
+    const and = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0 Mobile Safari/537.36';
+    expect([osOf(mac), browserOf(mac)]).toEqual(['macOS', 'Safari']);
+    expect([osOf(win), browserOf(win)]).toEqual(['Windows', 'Edge']);
+    expect([osOf(and), browserOf(and)]).toEqual(['Android', 'Samsung Internet']);
+    expect([osOf(UA), browserOf(UA)]).toEqual(['iOS (iPhone)', 'Safari']);
+  });
+
   it('collects visits, ignores bots, and only super admins see the report', async () => {
     const send = (body: object, ua = UA) => t.api().post('/api/v1/traffic/collect').set('user-agent', ua).send(body);
-    await send({ visitorId: 'visitor-0001', sessionId: 'session-0001', path: '/blog/x', landing: true, newVisitor: true, referrer: 'https://www.perplexity.ai/', country: 'IN', city: 'Pune' }).expect(204);
+    await send({ visitorId: 'visitor-0001', sessionId: 'session-0001', path: '/blog/x', landing: true, newVisitor: true, referrer: 'https://www.perplexity.ai/', country: 'IN', city: 'Pune', ip: '49.36.12.201' }).expect(204);
     await send({ visitorId: 'visitor-0001', sessionId: 'session-0001', path: '/tournaments' }).expect(204);
     await send({ visitorId: 'visitor-0002', sessionId: 'session-0002', path: '/', landing: true }, 'Googlebot/2.1').expect(204);
     await send({ visitorId: 'bad', sessionId: 'session-0003', path: 'no-slash' }).expect(400);
@@ -54,6 +70,13 @@ describe('Blog and site traffic (e2e)', () => {
     expect(r.body.cities[0]).toMatchObject({ label: 'Pune' });
     expect(r.body.blog.map((b: any) => b.label)).toEqual(['/blog/x']);
     expect(r.body.daily).toHaveLength(7);
+    expect(r.body.oses[0]).toMatchObject({ label: 'iOS (iPhone)' });
+
+    await t.as(admin).get('/traffic/recent').expect(403);
+    const recent = await t.as(superAdmin).get('/traffic/recent?limit=10').expect(200);
+    expect(recent.body).toHaveLength(1);
+    expect(recent.body[0]).toMatchObject({ ipMasked: '49.36.12.xxx', os: 'iOS (iPhone)', browser: 'Safari', city: 'Pune', source: 'Perplexity', pageCount: 2, pages: ['/blog/x', '/tournaments'] });
+    expect(JSON.stringify(recent.body)).not.toContain('49.36.12.201');
   });
 
   it('super admin writes, publishes, edits and deletes posts; drafts stay private', async () => {

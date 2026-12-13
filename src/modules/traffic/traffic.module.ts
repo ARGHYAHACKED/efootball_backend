@@ -11,7 +11,8 @@ import { Public, Roles } from '../../common/decorators/auth.decorators.js';
 
 /**
  * Anonymous page-view analytics for the public site. No IP addresses or account ids are stored:
- * a visitor is a random id kept in the browser, and location comes from the hosting edge (country/region/city).
+ * a visitor is a random id kept in the browser, location comes from the hosting edge (country/region/city),
+ * and IP addresses are stored only in masked form (last part removed), so they do not identify a person.
  */
 @Schema({ collection: 'site_visits', timestamps: { createdAt: true, updatedAt: false } })
 export class SiteVisit {
@@ -31,11 +32,16 @@ export class SiteVisit {
   @Prop() region?: string;
   @Prop() city?: string;
   @Prop() device?: string;
+  @Prop() os?: string;
+  @Prop() browser?: string;
+  /** Masked IP, e.g. 49.36.12.xxx: shows the network, never the exact address. */
+  @Prop() ipMasked?: string;
   createdAt: Date;
 }
 export type SiteVisitDocument = HydratedDocument<SiteVisit>;
 export const SiteVisitSchema = SchemaFactory.createForClass(SiteVisit);
 SiteVisitSchema.index({ createdAt: -1 });
+SiteVisitSchema.index({ sessionId: 1 });
 // Keep roughly 13 months of history.
 SiteVisitSchema.index({ createdAt: 1 }, { expireAfterSeconds: 400 * 86_400, name: 'ttl_createdAt' });
 
@@ -55,6 +61,47 @@ class CollectDto {
   @IsOptional() @Transform(trim(80)) @IsString() @MaxLength(80) region?: string;
   @IsOptional() @Transform(trim(80)) @IsString() @MaxLength(80) city?: string;
   @IsOptional() @Transform(trim(50)) @IsString() siteHost?: string;
+  /** Raw or already-masked client IP from the edge; only the masked form is ever stored. */
+  @IsOptional() @Transform(trim(64)) @IsString() ip?: string;
+}
+
+class RecentQuery {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit = 50;
+}
+
+/** 49.36.12.201 -> 49.36.12.xxx ; 2401:4900:1c2a:9f3e:: -> 2401:4900:1c2a:xxxx. Anything else is dropped. */
+export function maskIp(raw?: string) {
+  const ip = raw?.split(',')[0].trim().replace(/^::ffff:/i, '');
+  if (!ip) return undefined;
+  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}|xxx)$/);
+  if (v4) return v4.slice(1, 4).every((o) => Number(o) <= 255) ? `${v4[1]}.${v4[2]}.${v4[3]}.xxx` : undefined;
+  if (/^[0-9a-f:]+$/i.test(ip) && ip.includes(':')) {
+    const groups = ip.split(':').filter(Boolean).slice(0, 3);
+    return groups.length ? `${groups.join(':')}:xxxx`.toLowerCase() : undefined;
+  }
+  return undefined;
+}
+
+export function osOf(ua: string) {
+  if (/iphone|ipod/i.test(ua)) return 'iOS (iPhone)';
+  if (/ipad/i.test(ua)) return 'iPadOS';
+  if (/android/i.test(ua)) return 'Android';
+  if (/cros/i.test(ua)) return 'ChromeOS';
+  if (/mac os x|macintosh/i.test(ua)) return 'macOS';
+  if (/windows/i.test(ua)) return 'Windows';
+  if (/linux/i.test(ua)) return 'Linux';
+  return 'Other';
+}
+
+export function browserOf(ua: string) {
+  if (/edg\//i.test(ua)) return 'Edge';
+  if (/opr\/|opera/i.test(ua)) return 'Opera';
+  if (/samsungbrowser/i.test(ua)) return 'Samsung Internet';
+  if (/ucbrowser/i.test(ua)) return 'UC Browser';
+  if (/firefox|fxios/i.test(ua)) return 'Firefox';
+  if (/crios|chrome/i.test(ua)) return 'Chrome';
+  if (/safari/i.test(ua)) return 'Safari';
+  return 'Other';
 }
 
 class RangeQuery {
@@ -149,6 +196,9 @@ export class TrafficService {
       region: dto.region,
       city: dto.city,
       device: deviceOf(userAgent),
+      os: osOf(userAgent),
+      browser: browserOf(userAgent),
+      ipMasked: maskIp(dto.ip),
     };
     if (dto.landing) {
       const c = classify(dto.referrer, dto.utmSource, dto.utmMedium, dto.siteHost);
@@ -170,7 +220,7 @@ export class TrafficService {
         { $limit: limit },
       ]).then((rows) => rows.map((r) => ({ ...r, kind: count })));
 
-    const [totals, daily, channels, sources, referrers, landingPages, topPages, countries, cities, devices, campaigns, blog, live] = await Promise.all([
+    const [totals, daily, channels, sources, referrers, landingPages, topPages, countries, cities, devices, campaigns, blog, live, oses, browsers] = await Promise.all([
       this.visits.aggregate([
         { $match: all },
         { $group: { _id: null, views: { $sum: 1 }, visitors: { $addToSet: '$visitorId' }, sessions: { $addToSet: '$sessionId' }, fresh: { $addToSet: { $cond: ['$newVisitor', '$visitorId', '$$REMOVE'] } } } },
@@ -192,6 +242,8 @@ export class TrafficService {
       top('utmCampaign', landings, 10),
       top('path', { ...all, path: /^\/blog\/./ }, 15, 'views'),
       this.visits.distinct('visitorId', { createdAt: { $gte: new Date(Date.now() - 5 * 60_000) } }),
+      top('os', landings, 8),
+      top('browser', landings, 8),
     ]);
 
     const byDay = new Map(daily.map((d: { _id: string; views: number; visitors: number }) => [d._id, d]));
@@ -206,8 +258,27 @@ export class TrafficService {
       days,
       totals: { ...t, liveVisitors: live.length, pagesPerSession: t.sessions ? Math.round((t.views / t.sessions) * 10) / 10 : 0 },
       daily: series,
-      channels, sources, referrers, landingPages, topPages, countries, cities, devices, campaigns, blog,
+      channels, sources, referrers, landingPages, topPages, countries, cities, devices, campaigns, blog, oses, browsers,
     };
+  }
+
+  /** Latest visits (one row per session) with what each visitor did. */
+  recent(limit: number) {
+    return this.visits.aggregate([
+      { $match: { landing: true } },
+      { $sort: { createdAt: -1 } },
+      { $limit: limit },
+      { $lookup: { from: 'site_visits', localField: 'sessionId', foreignField: 'sessionId', as: 'pages', pipeline: [{ $project: { path: 1, createdAt: 1, _id: 0 } }, { $sort: { createdAt: 1 } }] } },
+      {
+        $project: {
+          _id: 1, createdAt: 1, path: 1, channel: 1, source: 1, referrerHost: 1, utmCampaign: 1, newVisitor: 1,
+          country: 1, region: 1, city: 1, device: 1, os: 1, browser: 1, ipMasked: 1,
+          pageCount: { $size: '$pages' },
+          pages: { $slice: ['$pages.path', 20] },
+          lastSeen: { $max: '$pages.createdAt' },
+        },
+      },
+    ]);
   }
 }
 
@@ -225,6 +296,11 @@ export class TrafficController {
   @ApiBearerAuth() @Roles(Role.SUPER_ADMIN) @Get('overview')
   overview(@Query() q: RangeQuery) {
     return this.service.overview(q.days);
+  }
+
+  @ApiBearerAuth() @Roles(Role.SUPER_ADMIN) @Get('recent')
+  recent(@Query() q: RecentQuery) {
+    return this.service.recent(q.limit);
   }
 }
 
