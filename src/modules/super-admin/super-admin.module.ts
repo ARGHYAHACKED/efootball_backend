@@ -20,6 +20,7 @@ import { SettingsService } from '../settings/settings.service.js';
 import { CurrentUser, Roles, type JwtUser } from '../../common/decorators/auth.decorators.js';
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { escapeRegex, paginate, PaginationQuery } from '../../common/utils/pagination.js';
+import { SuperAdminBootstrapService } from './super-admin-bootstrap.service.js';
 
 class CreateAdminDto {
   @IsOptional() @Matches(USERNAME_REGEX) existingUsername?: string;
@@ -181,5 +182,5 @@ export class SuperAdminController {
   @Get('health') health() { return this.service.health(); }
 }
 
-@Module({ controllers: [SuperAdminController], providers: [SuperAdminService] })
+@Module({ controllers: [SuperAdminController], providers: [SuperAdminService, SuperAdminBootstrapService], exports: [SuperAdminBootstrapService] })
 export class SuperAdminModule {}

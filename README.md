@@ -59,17 +59,19 @@ Render sets `PORT` itself. Never commit a real `.env`; it is git-ignored.
 
 ## First super admin (production)
 
-The demo seed refuses to run in production, and sign-up can never create staff accounts. Create the owner account with the script:
+The demo seed refuses to run in production, and sign-up can never create staff accounts. The super admin comes only from the environment:
 
-1. In this repo's `.env` on your own computer, set:
-   ```
-   MONGODB_URI=<your production Atlas connection string>
-   SUPER_ADMIN_EMAIL=you@example.com
-   SUPER_ADMIN_USERNAME=kickoff_owner
-   SUPER_ADMIN_PASSWORD=<12+ characters, letters and numbers>
-   ```
-2. Run `npm install && npm run build && npm run create-super-admin`.
-3. Delete `SUPER_ADMIN_PASSWORD` (and the production `MONGODB_URI`, if you only added it for this) from `.env`.
-4. Sign in at the Super Admin console.
+```
+SUPER_ADMIN_EMAIL=you@example.com
+SUPER_ADMIN_USERNAME=kickoff_owner
+SUPER_ADMIN_PASSWORD=<12+ characters, letters and numbers, not starting with a common word>
+```
 
-The script only creates an account while no super admin exists, and refuses to take over an existing email or username. To change the password later, set the same email and username with a new password and run `npm run create-super-admin -- --reset-password` (this signs out all sessions). Every run is written to the audit log. Add further admins from the Super Admin dashboard.
+Set these in Render (Environment) and redeploy. On every start the backend makes sure that exactly this account is the super admin:
+
+- it creates the account if it does not exist, or updates its password if you change `SUPER_ADMIN_PASSWORD` (old sessions are signed out);
+- any **other** super admin account is removed;
+- it refuses to take over an email or username that already belongs to a player, organizer or admin;
+- invalid or weak values are logged as an error and nothing is changed.
+
+To run the same thing by hand (for example against Atlas from your own computer), put the values and `MONGODB_URI` in `.env` and run `npm run build && npm run create-super-admin`. Every change is written to the audit log. Add further (non-super) admins from the Super Admin dashboard.

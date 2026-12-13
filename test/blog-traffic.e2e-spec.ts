@@ -92,3 +92,46 @@ describe('Blog and site traffic (e2e)', () => {
     await t.api().get(`/api/v1/blog/posts/${post.slug}`).expect(404);
   });
 });
+
+describe('Super admin from environment (e2e)', () => {
+  let t: Awaited<ReturnType<typeof createTestApp>>;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+  }, 120_000);
+
+  afterAll(async () => {
+    await t?.app.close();
+  });
+
+  it('validates the environment values', async () => {
+    const { readSuperAdminEnv } = await import('../src/modules/super-admin/super-admin-bootstrap.service.js');
+    expect(readSuperAdminEnv({})).toBeNull();
+    expect(() => readSuperAdminEnv({ SUPER_ADMIN_EMAIL: 'a@b.in' })).toThrow(/Missing/);
+    expect(() => readSuperAdminEnv({ SUPER_ADMIN_EMAIL: 'a@b.in', SUPER_ADMIN_USERNAME: 'owner_1', SUPER_ADMIN_PASSWORD: 'Password123!' })).toThrow(/too easy/);
+    expect(() => readSuperAdminEnv({ SUPER_ADMIN_EMAIL: 'a@b.in', SUPER_ADMIN_USERNAME: 'owner_1', SUPER_ADMIN_PASSWORD: 'short1' })).toThrow(/12-72/);
+    expect(readSuperAdminEnv({ SUPER_ADMIN_EMAIL: ' A@B.in ', SUPER_ADMIN_USERNAME: 'owner_1', SUPER_ADMIN_PASSWORD: 'Blue-river-2026' })).toEqual({ email: 'a@b.in', username: 'owner_1', password: 'Blue-river-2026' });
+  });
+
+  it('keeps exactly one super admin, created and updated from the environment', async () => {
+    const { SuperAdminBootstrapService } = await import('../src/modules/super-admin/super-admin-bootstrap.service.js');
+    const svc = t.app.get(SuperAdminBootstrapService);
+    const old = await t.register({ role: 'super_admin' });
+    const player = await t.register();
+
+    const creds = { email: 'owner@kickoff.test', username: 'env_owner', password: 'Blue-river-2026' };
+    const first = await svc.sync(creds);
+    expect(first).toMatchObject({ action: 'created', username: 'env_owner', removed: [old.username] });
+    await t.as(old).get('/super-admin/admins').expect(401);
+
+    const login = await t.api().post('/api/v1/auth/login').send({ identifier: 'env_owner', password: creds.password }).expect(200);
+    expect(login.body.user.role).toBe('super_admin');
+
+    expect(await svc.sync(creds)).toMatchObject({ action: 'unchanged', removed: [] });
+    expect(await svc.sync({ ...creds, password: 'Green-hill-2027' })).toMatchObject({ action: 'updated' });
+    await t.api().post('/api/v1/auth/login').send({ identifier: 'env_owner', password: creds.password }).expect(401);
+    await t.api().post('/api/v1/auth/login').send({ identifier: 'env_owner', password: 'Green-hill-2027' }).expect(200);
+
+    await expect(svc.sync({ ...creds, email: `${player.username}@test.local`, username: player.username })).rejects.toThrow(/already used by a player/);
+  });
+});
