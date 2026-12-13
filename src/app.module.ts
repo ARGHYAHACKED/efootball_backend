@@ -31,6 +31,8 @@ import { OrganizerModule } from './modules/organizer/organizer.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { SuperAdminModule } from './modules/super-admin/super-admin.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { TrafficModule } from './modules/traffic/traffic.module.js';
+import { BlogModule } from './modules/blog/blog.module.js';
 
 export const featureModules = [
   UsersModule,
@@ -49,6 +51,8 @@ export const featureModules = [
   AdminModule,
   SuperAdminModule,
   AnalyticsModule,
+  TrafficModule,
+  BlogModule,
 ];
 
 @Module({

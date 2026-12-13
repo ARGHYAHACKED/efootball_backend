@@ -1,0 +1,86 @@
+import { classify } from '../src/modules/traffic/traffic.module.js';
+import { createTestApp, type TestUser } from './helpers.js';
+
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1';
+
+describe('Blog and site traffic (e2e)', () => {
+  let t: Awaited<ReturnType<typeof createTestApp>>;
+  let player: TestUser;
+  let admin: TestUser;
+  let superAdmin: TestUser;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    player = await t.register();
+    admin = await t.register({ role: 'admin', permissions: ['analytics.view'] });
+    superAdmin = await t.register({ role: 'super_admin' });
+  }, 120_000);
+
+  afterAll(async () => {
+    await t?.app.close();
+  });
+
+  it('classifies traffic sources', () => {
+    expect(classify('https://chatgpt.com/', 'chatgpt.com')).toMatchObject({ channel: 'AI assistants', source: 'ChatGPT' });
+    expect(classify('https://www.google.co.in/')).toMatchObject({ channel: 'Search engines', source: 'Google' });
+    expect(classify('https://www.bing.com/search?q=x')).toMatchObject({ channel: 'Search engines', source: 'Bing' });
+    expect(classify('https://l.instagram.com/')).toMatchObject({ channel: 'Social', source: 'Instagram' });
+    expect(classify('https://someblog.in/post')).toMatchObject({ channel: 'Referral', source: 'someblog.in' });
+    expect(classify(undefined, 'newsletter', 'email')).toMatchObject({ channel: 'Campaigns', source: 'newsletter' });
+    expect(classify(undefined)).toMatchObject({ channel: 'Direct' });
+    expect(classify('https://site.app/x', undefined, undefined, 'site.app')).toMatchObject({ channel: 'Direct' });
+  });
+
+  it('collects visits, ignores bots, and only super admins see the report', async () => {
+    const send = (body: object, ua = UA) => t.api().post('/api/v1/traffic/collect').set('user-agent', ua).send(body);
+    await send({ visitorId: 'visitor-0001', sessionId: 'session-0001', path: '/blog/x', landing: true, newVisitor: true, referrer: 'https://www.perplexity.ai/', country: 'IN', city: 'Pune' }).expect(204);
+    await send({ visitorId: 'visitor-0001', sessionId: 'session-0001', path: '/tournaments' }).expect(204);
+    await send({ visitorId: 'visitor-0002', sessionId: 'session-0002', path: '/', landing: true }, 'Googlebot/2.1').expect(204);
+    await send({ visitorId: 'bad', sessionId: 'session-0003', path: 'no-slash' }).expect(400);
+
+    await t.as(player).get('/traffic/overview').expect(403);
+    await t.as(admin).get('/traffic/overview').expect(403);
+    const r = await t.as(superAdmin).get('/traffic/overview?days=7').expect(200);
+    expect(r.body.totals).toMatchObject({ views: 2, visitors: 1, sessions: 1, newVisitors: 1 });
+    expect(r.body.sources).toEqual([expect.objectContaining({ label: 'Perplexity', value: 1 })]);
+    expect(r.body.cities[0]).toMatchObject({ label: 'Pune' });
+    expect(r.body.blog.map((b: any) => b.label)).toEqual(['/blog/x']);
+    expect(r.body.daily).toHaveLength(7);
+  });
+
+  it('super admin writes, publishes, edits and deletes posts; drafts stay private', async () => {
+    const post = {
+      title: 'How to test a blog post',
+      slug: 'how-to-test-a-blog-post',
+      description: 'A description long enough to pass validation, describing the article for search engines.',
+      keywords: ['eFootball test', 'eFootball test'],
+      category: 'Guides',
+      body: `## Intro\n\n${'Real words for the article body. '.repeat(10)}`,
+      faq: [{ q: 'Is this a test?', a: 'Yes, it is a test.' }],
+      status: 'draft',
+    };
+    await t.as(player).post('/blog/admin/posts', post).expect(403);
+    await t.as(admin).post('/blog/admin/posts', post).expect(403);
+    const created = await t.as(superAdmin).post('/blog/admin/posts', post).expect(201);
+    expect(created.body.keywords).toEqual(['eFootball test']);
+    await t.as(superAdmin).post('/blog/admin/posts', post).expect(409);
+    await t.as(superAdmin).post('/blog/admin/posts', { ...post, slug: 'Bad Slug!' }).expect(400);
+
+    await t.api().get(`/api/v1/blog/posts/${post.slug}`).expect(404);
+    expect((await t.api().get('/api/v1/blog/posts').expect(200)).body).toHaveLength(0);
+
+    const pub = await t.as(superAdmin).patch(`/blog/admin/posts/${created.body._id}`, { ...post, status: 'published', title: 'How to test a blog post properly' }).expect(200);
+    expect(pub.body.publishedAt).toBeTruthy();
+    const list = await t.api().get('/api/v1/blog/posts').expect(200);
+    expect(list.body[0]).toMatchObject({ slug: post.slug, title: 'How to test a blog post properly' });
+    expect(list.body[0].body).toBeUndefined();
+    const one = await t.api().get(`/api/v1/blog/posts/${post.slug}`).expect(200);
+    expect(one.body.faq).toHaveLength(1);
+
+    const logs = await t.as(superAdmin).get('/super-admin/audit-logs?action=blog.published').expect(200);
+    expect(logs.body.items).toHaveLength(1);
+
+    await t.as(superAdmin).delete(`/blog/admin/posts/${created.body._id}`).expect(200);
+    await t.api().get(`/api/v1/blog/posts/${post.slug}`).expect(404);
+  });
+});

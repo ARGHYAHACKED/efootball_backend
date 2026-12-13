@@ -4,7 +4,7 @@ import type { JwtUser } from '../decorators/auth.decorators.js';
 import { SettingsService } from '../../modules/settings/settings.service.js';
 
 /** Paths that must keep working during maintenance: sign-in for staff and provider webhooks. */
-const ALWAYS_ALLOWED = [/\/auth\//, /\/payments\/webhook$/];
+const ALWAYS_ALLOWED = [/\/auth\//, /\/payments\/webhook$/, /\/traffic\/collect$/];
 
 /**
  * Runs after AuthGuard. While maintenance mode is on, non-staff users can still
