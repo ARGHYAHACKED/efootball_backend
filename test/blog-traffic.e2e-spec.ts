@@ -79,6 +79,18 @@ describe('Blog and site traffic (e2e)', () => {
     expect(JSON.stringify(recent.body)).not.toContain('49.36.12.201');
   });
 
+  it('SEO: not connected without keys; keyword list is super admin only', async () => {
+    await t.as(admin).get('/seo/status').expect(403);
+    const st = await t.as(superAdmin).get('/seo/status').expect(200);
+    expect(st.body.configured).toBe(false);
+    await t.as(superAdmin).get('/seo/overview').expect(503);
+    const k = await t.as(superAdmin).post('/seo/keywords', { keyword: '  eFootball   Tournament INDIA ' }).expect(201);
+    expect(k.body.keyword).toBe('efootball tournament india');
+    await t.as(superAdmin).post('/seo/keywords', { keyword: 'efootball tournament india' }).expect(409);
+    expect((await t.as(superAdmin).get('/seo/keywords').expect(200)).body).toHaveLength(1);
+    await t.as(superAdmin).delete(`/seo/keywords/${k.body._id}`).expect(200);
+  });
+
   it('super admin writes, publishes, edits and deletes posts; drafts stay private', async () => {
     const post = {
       title: 'How to test a blog post',

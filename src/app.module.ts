@@ -33,6 +33,7 @@ import { SuperAdminModule } from './modules/super-admin/super-admin.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { TrafficModule } from './modules/traffic/traffic.module.js';
 import { BlogModule } from './modules/blog/blog.module.js';
+import { SeoModule } from './modules/seo/seo.module.js';
 
 export const featureModules = [
   UsersModule,
@@ -53,6 +54,7 @@ export const featureModules = [
   AnalyticsModule,
   TrafficModule,
   BlogModule,
+  SeoModule,
 ];
 
 @Module({
