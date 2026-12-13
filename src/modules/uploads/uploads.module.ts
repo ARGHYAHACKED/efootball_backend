@@ -93,7 +93,7 @@ export class UploadsService {
     if (this.cfg.cloudinary.enabled) {
       const res = await new Promise<any>((resolve, reject) => {
         cloudinary.uploader
-          .upload_stream({ folder: `kickoff/${folder}`, resource_type: 'image', public_id: `${ownerId}-${randomUUID()}` }, (err, r) =>
+          .upload_stream({ folder: `efootball/users/${ownerId}/${folder}`, asset_folder: `efootball/users/${ownerId}/${folder}`, resource_type: 'image', public_id: randomUUID() }, (err, r) =>
             err ? reject(err) : resolve(r),
           )
           .end(file.buffer);
