@@ -162,6 +162,7 @@ export class RoomsService {
     }
     if (acc.isParticipant) throw new ConflictException('You are already in this room');
     if (room.status !== RoomStatus.OPEN) throw new ConflictException(`Room is ${room.status.replace('_', ' ')}`);
+    await this.assertFreeToJoin(user.sub, room._id);
     if (room.minElo) {
       const p = await this.profiles.findOne({ user: user.sub }).select('elo').lean();
       if ((p?.elo ?? 0) < room.minElo) throw new ForbiddenException(`This room requires ELO ${room.minElo}+`);
@@ -197,6 +198,28 @@ export class RoomsService {
     await this.broadcast(id);
     await this.events.emit('room.joined', { roomId: id, userId: user.sub, username: user.username, rejoin: false });
     return this.getForUser(id, user);
+  }
+
+  /**
+   * One game at a time: a player can't join a room while they are already in another active
+   * room (their own empty waiting rooms don't count) or while a room match of theirs is still
+   * waiting for its score to be submitted or confirmed.
+   */
+  private async assertFreeToJoin(userId: string, roomId: Types.ObjectId) {
+    const mine = await this.participants.find({ user: userId, room: { $ne: roomId } }).select('room isOwner').lean();
+    if (mine.length) {
+      const busy = await this.rooms.findOne({
+        _id: { $in: mine.map((p) => p.room) },
+        status: { $in: ACTIVE_STATUSES },
+        $or: [{ owner: { $ne: userId } }, { participantCount: { $gt: 1 } }],
+      }).select('title').lean();
+      if (busy) throw new ConflictException(`You are already in the room "${busy.title}". Leave it or finish that match before joining another room.`);
+    }
+    const pending = await this.matches.exists({
+      participants: userId, room: { $ne: null },
+      status: { $in: [MatchStatus.AWAITING_RESULT, MatchStatus.PENDING_CONFIRMATION] },
+    });
+    if (pending) throw new ConflictException('Finish your current match first: submit or confirm its score, then you can join another room.');
   }
 
   async leave(id: string, user: JwtUser) {

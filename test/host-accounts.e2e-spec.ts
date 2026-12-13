@@ -211,7 +211,11 @@ describe('Platform host accounts (e2e)', () => {
 
       mail.transporter = { sendMail: vi.fn().mockRejectedValue(new Error('535 Bad credentials')) };
       const r3 = await hostRoom('HOST-003');
-      await t.as(player2).post(`/rooms/${r3._id}/join`).expect(201);
+      // One room at a time: player2 is already in HOST-002's room.
+      const busy = await t.as(player2).post(`/rooms/${r3._id}/join`).expect(409);
+      expect(busy.body.message).toContain('already in the room');
+      const player3 = await t.register();
+      await t.as(player3).post(`/rooms/${r3._id}/join`).expect(201);
       const h3 = await t.model('HostAccount').findOne({ code: 'HOST-003' }).lean<any>();
       const failed = await waitFor(() => t.model('Notification').findOne({ 'data.hostAccountId': String(h3._id) }).lean<any>(), (x) => x?.emailStatus && x.emailStatus !== 'pending');
       expect(failed.emailStatus).toBe('failed');
@@ -246,6 +250,11 @@ describe('Platform host accounts (e2e)', () => {
     const matchId = started.body.matchId;
     const match = await t.model('Match').findById(matchId).lean<any>();
     expect(match.category).toBe('casual');
+
+    // While the match waits for a score, the player can't join another room.
+    const other = await hostRoom('HOST-005');
+    const blocked = await t.as(player).post(`/rooms/${other._id}/join`).expect(409);
+    expect(blocked.body.message).toMatch(/already in the room|Finish your current match/);
 
     // Active match protection: closing, expiry and shift changes leave it alone.
     await t.as(sa).post(`${BASE}/HOST-001/room/close`).expect(409);
