@@ -34,6 +34,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { TrafficModule } from './modules/traffic/traffic.module.js';
 import { BlogModule } from './modules/blog/blog.module.js';
 import { SeoModule } from './modules/seo/seo.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 
 export const featureModules = [
   UsersModule,
@@ -55,6 +56,7 @@ export const featureModules = [
   TrafficModule,
   BlogModule,
   SeoModule,
+  SupportModule,
 ];
 
 @Module({
