@@ -11,6 +11,11 @@ import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { escapeRegex } from '../../common/utils/pagination.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { RealtimeGateway } from '../notifications/realtime.gateway.js';
+import { User, type UserDocument } from '../users/schemas/user.schema.js';
+
+/** Socket event sent when a support request changes, so open pages refresh at once. */
+export const SUPPORT_UPDATED = 'support:updated';
 
 export const SUPPORT_CATEGORIES = ['account', 'tournament', 'match_result', 'payment', 'bug', 'feedback', 'other'] as const;
 export const SUPPORT_STATUSES = ['open', 'answered', 'resolved', 'closed'] as const;
@@ -80,9 +85,25 @@ const AUTHOR = { path: 'messages.author', select: 'username avatarUrl role' };
 export class SupportService {
   constructor(
     @InjectModel(SupportTicket.name) private readonly tickets: Model<SupportTicketDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeGateway,
   ) {}
+
+  /** Tell the ticket owner and/or the super admin that a request changed. */
+  private async push(ticketId: unknown, owner: unknown, to: { user?: boolean; staff?: boolean }) {
+    const payload = { ticketId: String(ticketId) };
+    try {
+      if (to.user) this.realtime.emitToUser(String(owner), SUPPORT_UPDATED, payload);
+      if (to.staff) {
+        const staff = await this.users.find({ role: Role.SUPER_ADMIN }).select('_id').lean();
+        for (const s of staff) this.realtime.emitToUser(String(s._id), SUPPORT_UPDATED, payload);
+      }
+    } catch {
+      /* live updates are best effort; pages also refresh on their own */
+    }
+  }
 
   // ---- user side ----
 
@@ -97,6 +118,7 @@ export class SupportService {
       category: dto.category,
       messages: [{ author: new Types.ObjectId(user.sub), staff: false, body: dto.message }],
     });
+    void this.push(t._id, user.sub, { staff: true });
     return this.forUser(user, String(t._id));
   }
 
@@ -132,6 +154,7 @@ export class SupportService {
         $set: { status: 'open', lastUserMessageAt: new Date(), unreadForStaff: true },
       },
     );
+    void this.push(id, user.sub, { user: true, staff: true });
     return this.forUser(user, id);
   }
 
@@ -142,6 +165,7 @@ export class SupportService {
       { returnDocument: 'after' },
     );
     if (!t) throw new NotFoundException('Request not found');
+    void this.push(id, user.sub, { user: true, staff: true });
     return this.forUser(user, id);
   }
 
@@ -220,6 +244,7 @@ export class SupportService {
         email: true,
       })
       .catch(() => undefined);
+    void this.push(t._id, t.user, { user: true, staff: true });
     await this.audit.log({ actor, action: 'support.replied', targetType: 'support_ticket', targetId: t._id, metadata: { subject: t.subject, status } });
     return this.getForStaff(id);
   }
@@ -227,6 +252,7 @@ export class SupportService {
   async setStatus(actor: JwtUser, id: string, status: SupportStatus) {
     const t = await this.tickets.findByIdAndUpdate(id, { $set: { status, unreadForStaff: false } }, { returnDocument: 'after' });
     if (!t) throw new NotFoundException('Request not found');
+    void this.push(t._id, t.user, { user: true, staff: true });
     await this.audit.log({ actor, action: `support.${status}`, targetType: 'support_ticket', targetId: t._id, metadata: { subject: t.subject } });
     return this.getForStaff(id);
   }
