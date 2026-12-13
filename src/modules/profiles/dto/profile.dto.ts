@@ -18,7 +18,10 @@ export class UpdateProfileDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(60) city?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(/^[6-9]\d{9}$/, { message: 'Enter a valid 10-digit Indian mobile number' }) phone?: string;
   @ApiPropertyOptional({ enum: GAMING_PLATFORMS }) @IsOptional() @IsIn(GAMING_PLATFORMS) platform?: string;
-  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(40) efootballId?: string;
+  @ApiPropertyOptional({ example: 'ABCD-123-456-789' }) @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @Matches(/^[A-Z]{4}-\d{3}-\d{3}-\d{3}$/, { message: 'eFootball ID must look like ABCD-123-456-789' })
+  efootballId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) bio?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(40) experienceYears?: number;
 }

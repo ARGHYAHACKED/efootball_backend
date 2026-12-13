@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, Post, Query, UploadedFile, UseInterceptors, Req } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -9,7 +9,8 @@ import { CurrentUser, RequirePermissions, Roles, type JwtUser } from '../../comm
 import { ParseObjectIdPipe } from '../../common/utils/object-id.pipe.js';
 import { PaginationQuery } from '../../common/utils/pagination.js';
 import { RESULT_STATUSES } from '../../common/utils/enums.js';
-import { MAX_UPLOAD_BYTES } from '../uploads/uploads.module.js';
+import { MAX_UPLOAD_BYTES, publicBaseOf } from '../uploads/uploads.module.js';
+import type { Request } from 'express';
 
 class EvidenceBody {
   @IsOptional() @IsString() @MaxLength(200) caption?: string;
@@ -40,9 +41,9 @@ export class ResultsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
   evidence(
     @CurrentUser() u: JwtUser, @Param('id', ParseObjectIdPipe) id: string,
-    @UploadedFile() file: Express.Multer.File, @Body() body: EvidenceBody,
+    @UploadedFile() file: Express.Multer.File, @Body() body: EvidenceBody, @Req() req: Request,
   ) {
-    return this.results.addEvidence(id, u, file, body.caption);
+    return this.results.addEvidence(id, u, file, body.caption, publicBaseOf(req));
   }
 
   @Post('results/:id/confirm')

@@ -1,9 +1,9 @@
 import {
-  BadRequestException, Controller, Get, Global, Injectable, Logger, Module, NotFoundException, Param, Post, Query, Res, UploadedFile, UseInterceptors,
+  BadRequestException, Controller, Get, Global, Injectable, Logger, Module, NotFoundException, Param, Post, Query, Req, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { SchemaTypes, Types, type Model } from 'mongoose';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
@@ -33,6 +33,15 @@ export function sniffImage(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
 export interface StoredFile {
   url: string;
   key: string;
+}
+
+/**
+ * The API's public origin as seen by this request. trust proxy is on, so the protocol is https behind
+ * Render, and the Vercel proxy forwards with the backend's own Host header.
+ */
+export function publicBaseOf(req: Request): string | undefined {
+  const host = req.get('host');
+  return host && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${req.protocol}://${host}` : undefined;
 }
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
@@ -71,7 +80,11 @@ export class UploadsService {
     }
   }
 
-  async storeImage(file: Express.Multer.File | undefined, folder: UploadFolder, ownerId: string): Promise<StoredFile> {
+  /**
+   * `publicBase` is the API's own public origin as seen in the upload request (e.g. https://x.onrender.com),
+   * so stored-image links work even if BACKEND_URL is missing or mistyped.
+   */
+  async storeImage(file: Express.Multer.File | undefined, folder: UploadFolder, ownerId: string, publicBase?: string): Promise<StoredFile> {
     if (!file) throw new BadRequestException('No file uploaded (field name must be "file")');
     if (file.size > MAX_UPLOAD_BYTES) throw new BadRequestException('Image must be 5 MB or smaller');
     const ext = sniffImage(file.buffer);
@@ -93,7 +106,7 @@ export class UploadsService {
 
     if (this.cfg.isProduction) {
       const doc = await this.images.create({ data: file.buffer, contentType: MIME[ext], size: file.size, folder, owner: new Types.ObjectId(ownerId) });
-      return { url: `${this.cfg.backendUrl}/api/v1/uploads/files/${doc._id}`, key: `db/${doc._id}` };
+      return { url: `${publicBase ?? this.cfg.backendUrl}/api/v1/uploads/files/${doc._id}`, key: `db/${doc._id}` };
     }
     const dir = join(process.cwd(), 'uploads', folder);
     await mkdir(dir, { recursive: true });
@@ -128,8 +141,8 @@ export class UploadsController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
-  upload(@CurrentUser() user: JwtUser, @UploadedFile() file: Express.Multer.File, @Query() q: UploadQuery) {
-    return this.uploads.storeImage(file, q.folder, user.sub);
+  upload(@CurrentUser() user: JwtUser, @UploadedFile() file: Express.Multer.File, @Query() q: UploadQuery, @Req() req: Request) {
+    return this.uploads.storeImage(file, q.folder, user.sub, publicBaseOf(req));
   }
 }
 

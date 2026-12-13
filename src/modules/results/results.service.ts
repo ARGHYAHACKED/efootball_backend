@@ -220,14 +220,14 @@ export class ResultsService {
     return result.toObject();
   }
 
-  async addEvidence(matchId: string, user: JwtUser, file: Express.Multer.File | undefined, caption?: string) {
+  async addEvidence(matchId: string, user: JwtUser, file: Express.Multer.File | undefined, caption?: string, publicBase?: string) {
     const match = await this.loadMatch(matchId);
     const side = this.matches.sideOf(match, user.sub);
     if (side < 0 && !(await this.matches.canModerate(match, user))) throw new ForbiddenException('Only match players can upload evidence');
     if (match.status === MatchStatus.CONFIRMED) throw new ConflictException('Match is already confirmed');
     const count = await this.evidence.countDocuments({ match: match._id, uploadedBy: user.sub });
     if (count >= 6) throw new BadRequestException('Maximum 6 screenshots per player per match');
-    const stored = await this.uploads.storeImage(file, 'evidence', user.sub);
+    const stored = await this.uploads.storeImage(file, 'evidence', user.sub, publicBase);
     const doc = await this.evidence.create({
       match: match._id, result: match.currentResult, uploadedBy: user.sub, url: stored.url, storageKey: stored.key, caption,
     });

@@ -61,7 +61,7 @@ async function main() {
     });
     await profiles.create({
       user: u._id, username, fullName: profile.fullName ?? username, country: 'India', profileCompleted: true,
-      state: 'Maharashtra', city: 'Mumbai', platform: 'mobile', efootballId: `EF-${Math.floor(100000 + Math.random() * 899999)}`,
+      state: 'Maharashtra', city: 'Mumbai', platform: 'mobile', efootballId: `${Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('')}-${[0, 0, 0].map(() => String(Math.floor(Math.random() * 1000)).padStart(3, '0')).join('-')}`,
       bio: 'eFootball grinder.', experienceYears: 3, ...profile,
     });
     return u;
